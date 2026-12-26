@@ -5,6 +5,7 @@ namespace App\Services;
 use App\Models\User;
 use App\Models\Environment;
 use App\Core\Session;
+use App\Core\Database;
 
 class AuthService
 {
@@ -50,14 +51,21 @@ class AuthService
         $user = auth_user();
         if (!$user) return false;
 
+        $account = Database::connection()->prepare('SELECT id FROM usuarios WHERE id=? AND activo=1 AND deleted_at IS NULL');
+        $account->execute([(int) $user['id']]);
+        if (!$account->fetchColumn()) return false;
+
         $envModel = new Environment();
+        if ($envModel->activeForOperations($environmentId) === null) return false;
+
+        $permissions = new PermissionService();
+        $user['is_super_admin'] = $permissions->hasGlobalSuperAdmin((int)$user['id']);
         $environment = !empty($user['is_super_admin'])
             ? $this->findAnyEnvironment($environmentId)
             : $envModel->findForUser((int)$user['id'], $environmentId);
 
         if (!$environment) return false;
 
-        $permissions = new PermissionService();
         $user['roles'] = !empty($user['is_super_admin'])
             ? ['SUPER_ADMINISTRADOR']
             : $permissions->rolesForEnvironment((int)$user['id'], $environmentId);
@@ -97,6 +105,9 @@ class AuthService
         $environmentId = active_environment_id();
 
         if (!$user || !$environmentId) {
+            return false;
+        }
+        if ((new Environment())->activeForOperations($environmentId) === null) {
             return false;
         }
 

@@ -23,7 +23,7 @@
                 <button class="environment-card" type="submit">
                     <span class="environment-card-icon"><?= $icon ?></span>
                     <strong><?= e($environment['nombre']) ?></strong>
-                    <small><?= e($environment['tipo_nombre'] ?? '') ?></small>
+                    <small><?= e(($environment['codigo'] ?? '') === 'TU_HUELLA_VET' ? 'Sede Matriz · ' . ($environment['tipo_nombre'] ?? '') : ($environment['tipo_nombre'] ?? '')) ?></small>
                     <span class="environment-card-action">Ingresar →</span>
                 </button>
             </form>

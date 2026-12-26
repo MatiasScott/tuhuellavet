@@ -125,6 +125,9 @@ class AdminService
         $type = (int)($d['tipo_entorno_id'] ?? 0);
         if (!$company || !$type)
             throw new RuntimeException('Empresa y tipo son obligatorios.');
+        if (strtoupper(trim((string)($d['codigo'] ?? ''))) === \App\Models\Environment::RESERVED_VETERINARY_CODE) {
+            throw new RuntimeException('Alpallana está reservada para la migración multisede y aún no puede activarse.');
+        }
         $db->prepare(
             'INSERT INTO entornos(empresa_id,tipo_entorno_id,nombre,codigo,descripcion,es_productivo,permite_facturacion_real,activo) 
             VALUES(:e,:t,:n,:c,:d,:p,:f,1)'

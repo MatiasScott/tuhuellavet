@@ -6,6 +6,21 @@ use App\Core\Model;
 
 class Environment extends Model
 {
+    // Fase 2A: la reserva sigue cerrada incluso si se activa por error en BD.
+    public const RESERVED_VETERINARY_CODE = 'TU_HUELLA_VET_ALPALLANA';
+
+    public function activeForOperations(int $environmentId): ?array
+    {
+        $stmt = $this->db->prepare(
+            "SELECT e.id,e.codigo
+             FROM entornos e
+             WHERE e.id=:id AND e.activo=1 AND e.deleted_at IS NULL
+               AND e.codigo<>:reservado"
+        );
+        $stmt->execute(['id' => $environmentId, 'reservado' => self::RESERVED_VETERINARY_CODE]);
+        return $stmt->fetch() ?: null;
+    }
+
     public function forUser(int $userId): array
     {
         $stmt = $this->db->prepare(
@@ -20,9 +35,10 @@ class Environment extends Model
                AND ue.activo=1
                AND e.activo=1
                AND e.deleted_at IS NULL
+               AND e.codigo<>:reservado
              ORDER BY ue.es_predeterminado DESC,e.nombre"
         );
-        $stmt->execute(['usuario' => $userId]);
+        $stmt->execute(['usuario' => $userId, 'reservado' => self::RESERVED_VETERINARY_CODE]);
         return $stmt->fetchAll();
     }
 
@@ -36,12 +52,14 @@ class Environment extends Model
 
     public function allActive(): array
     {
-        return $this->db->query(
+        $stmt = $this->db->prepare(
             "SELECT e.*,te.codigo AS tipo_codigo,te.nombre AS tipo_nombre
              FROM entornos e
              INNER JOIN tipos_entorno te ON te.id=e.tipo_entorno_id
-             WHERE e.activo=1 AND e.deleted_at IS NULL
+             WHERE e.activo=1 AND e.deleted_at IS NULL AND e.codigo<>:reservado
              ORDER BY e.nombre"
-        )->fetchAll();
+        );
+        $stmt->execute(['reservado' => self::RESERVED_VETERINARY_CODE]);
+        return $stmt->fetchAll();
     }
 }
