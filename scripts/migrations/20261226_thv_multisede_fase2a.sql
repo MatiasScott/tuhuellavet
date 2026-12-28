@@ -41,6 +41,11 @@ BEGIN
     DECLARE alpallana BIGINT UNSIGNED DEFAULT NULL;
     DECLARE empresa BIGINT UNSIGNED DEFAULT NULL;
     DECLARE tipo_veterinario SMALLINT UNSIGNED DEFAULT NULL;
+    DECLARE inv_principal BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE inv_farmacia BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE inv_bodega BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE inv_veterinaria BIGINT UNSIGNED DEFAULT NULL;
+    DECLARE inv_hospitalizacion BIGINT UNSIGNED DEFAULT NULL;
     DECLARE cuenta INT DEFAULT 0;
     DECLARE EXIT HANDLER FOR SQLEXCEPTION
     BEGIN
@@ -61,17 +66,41 @@ BEGIN
         SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Matriz no coincide con el entorno auditado (id 1, empresa 1).';
     END IF;
 
-    SELECT COUNT(*) INTO cuenta FROM inventarios
-    WHERE entorno_id=matriz AND activo=1 AND (
-        (id=1 AND nombre='Inventario principal') OR
-        (id=7 AND nombre='Inventario Tu Huella Vet') OR
-        (id=9 AND nombre='Inventario Tu Huella Vet - Farmacia') OR
-        (id=10 AND nombre='Inventario Tu Huella Vet - Bodega') OR
-        (id=11 AND nombre='Inventario Tu Huella Vet - Veterinaria') OR
-        (id=12 AND nombre LIKE 'Inventario Tu Huella Vet - Hospitaliz%')
-    );
-    IF cuenta<>6 OR (SELECT COUNT(*) FROM inventarios WHERE entorno_id=matriz AND activo=1)<>6 THEN
-        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Inventarios de Matriz cambiaron: revisar IDs, nombres y areas antes de migrar.';
+    -- Resolver las áreas por identidad funcional, nunca por IDs de otro snapshot.
+    IF (SELECT COUNT(*) FROM inventarios WHERE entorno_id=matriz AND activo=1)<>6
+       OR (SELECT COUNT(*) FROM inventarios WHERE entorno_id=matriz AND activo=1 AND id=1 AND nombre='Inventario principal')<>1
+       OR (SELECT COUNT(*) FROM inventarios WHERE entorno_id=matriz AND activo=1 AND nombre='Inventario principal')<>1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Inventario central o cantidad de inventarios activos de Matriz inconsistente.';
+    END IF;
+
+    SELECT COUNT(*), MIN(id) INTO cuenta, inv_principal
+    FROM inventarios WHERE entorno_id=matriz AND activo=1 AND nombre='Inventario Tu Huella Vet';
+    IF cuenta<>1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Inventario PRINCIPAL de Matriz ausente o ambiguo.';
+    END IF;
+
+    SELECT COUNT(*), MIN(id) INTO cuenta, inv_farmacia
+    FROM inventarios WHERE entorno_id=matriz AND activo=1 AND nombre='Inventario Tu Huella Vet - Farmacia';
+    IF cuenta<>1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Inventario FARMACIA de Matriz ausente o ambiguo.';
+    END IF;
+
+    SELECT COUNT(*), MIN(id) INTO cuenta, inv_bodega
+    FROM inventarios WHERE entorno_id=matriz AND activo=1 AND nombre='Inventario Tu Huella Vet - Bodega';
+    IF cuenta<>1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Inventario BODEGA de Matriz ausente o ambiguo.';
+    END IF;
+
+    SELECT COUNT(*), MIN(id) INTO cuenta, inv_veterinaria
+    FROM inventarios WHERE entorno_id=matriz AND activo=1 AND nombre='Inventario Tu Huella Vet - Veterinaria';
+    IF cuenta<>1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Inventario VETERINARIA de Matriz ausente o ambiguo.';
+    END IF;
+
+    SELECT COUNT(*), MIN(id) INTO cuenta, inv_hospitalizacion
+    FROM inventarios WHERE entorno_id=matriz AND activo=1 AND nombre='Inventario Tu Huella Vet - Hospitalización';
+    IF cuenta<>1 THEN
+        SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT='Inventario HOSPITALIZACION de Matriz ausente o ambiguo.';
     END IF;
 
     -- Reservar exclusivamente el nuevo contexto; no copiar configuración,
@@ -97,8 +126,8 @@ BEGIN
         VALUES (matriz,'MATRIZ','Matriz',1),(alpallana,'ALPALLANA','Alpallana',0);
 
         INSERT INTO inventarios_veterinarios (inventario_id,sede_entorno_id,tipo)
-        VALUES (1,NULL,'CENTRAL'),(7,matriz,'PRINCIPAL'),(9,matriz,'FARMACIA'),
-               (10,matriz,'BODEGA'),(11,matriz,'VETERINARIA'),(12,matriz,'HOSPITALIZACION');
+        VALUES (1,NULL,'CENTRAL'),(inv_principal,matriz,'PRINCIPAL'),(inv_farmacia,matriz,'FARMACIA'),
+               (inv_bodega,matriz,'BODEGA'),(inv_veterinaria,matriz,'VETERINARIA'),(inv_hospitalizacion,matriz,'HOSPITALIZACION');
 
         INSERT INTO inventarios (entorno_id,nombre,descripcion,activo)
         VALUES
@@ -141,11 +170,11 @@ BEGIN
        OR (SELECT COUNT(*) FROM inventarios_veterinarios)<>11
        OR (SELECT COUNT(*) FROM inventarios_veterinarios WHERE inventario_id=1 AND tipo='CENTRAL' AND sede_entorno_id IS NULL)<>1
        OR (SELECT COUNT(*) FROM inventarios_veterinarios WHERE sede_entorno_id=matriz AND (
-            (inventario_id=7 AND tipo='PRINCIPAL') OR
-            (inventario_id=9 AND tipo='FARMACIA') OR
-            (inventario_id=10 AND tipo='BODEGA') OR
-            (inventario_id=11 AND tipo='VETERINARIA') OR
-            (inventario_id=12 AND tipo='HOSPITALIZACION')
+            (inventario_id=inv_principal AND tipo='PRINCIPAL') OR
+            (inventario_id=inv_farmacia AND tipo='FARMACIA') OR
+            (inventario_id=inv_bodega AND tipo='BODEGA') OR
+            (inventario_id=inv_veterinaria AND tipo='VETERINARIA') OR
+            (inventario_id=inv_hospitalizacion AND tipo='HOSPITALIZACION')
        ))<>5
        OR (SELECT COUNT(*) FROM inventarios WHERE entorno_id=alpallana)<>5
        OR (SELECT COUNT(*) FROM inventarios_veterinarios iv JOIN inventarios i ON i.id=iv.inventario_id
